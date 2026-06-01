@@ -1,0 +1,65 @@
+###Data Reading
+
+df = spark.read.format("csv").option("inferschema",True).option('header',True).load("/Volumes/sales/ord/vol1")
+
+df.display()
+
+df.printSchema()
+
+##Data Cleanig
+  -Handling Missing values
+df = df.na.fill({'rating':'Unrated','country':'Unknown'})
+df.display()
+
+df=df.dropna('any')
+df.display()
+
+###Remove duplicate Rows
+
+df=df.dropDuplicates()
+df.display()
+
+### Rename the Column
+
+df = df.withColumnRenamed('title','Content_title')
+df.display()
+
+###Data Transformation
+
+- ####Add new columns & transform existing data 
+
+from pyspark.sql.functions import * 
+from pyspark.sql.types import *
+
+df=df.withColumn("is_movie",when(col("type")=='Movie',1).otherwise(0))
+df.display()
+
+df=df.withColumn("is_series",when(col("type")=='TV Show',1).otherwise(0))
+df.display()
+
+###Split the column & Count the Occurences
+
+df =  df.withColumn('categories',split(col('listed_in'),','))
+df.display()
+
+category_analysis = (df.select(explode(col('categories')).alias('category'))
+                     .groupBy('category')
+                     .count()
+                     .orderBy('count', ascending=False))
+#category_analysis.display()
+display(category_analysis)
+
+df.groupBy('type').count().orderBy('count', ascending=False).display()
+
+df.filter(df['rating'] !='Unrated').orderBy(col('rating').desc()).display()
+
+df.groupBy('country').count().display()
+###Advanced Analytics
+
+from pyspark.sql.window import Window
+wind_spec = Window.partitionBy('release_year').orderBy(col('rating').desc())
+
+df=df.withColumn('rank',row_number().over(wind_spec))
+df.filter(df['rank']<=5).display()
+
+df.write.format("delta").mode("overwrite").save("/Volumes/sales/ord/vol1/amazon")
